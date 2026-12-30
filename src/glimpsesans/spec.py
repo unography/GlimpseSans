@@ -35,6 +35,8 @@ ASCENT = 1020
 DESCENT = -320
 UNDERLINE_Y0 = -245
 UNDERLINE_Y1 = -180
+REDACT_Y0 = -70
+REDACT_Y1 = 760
 HORIZ_BLEED = 14
 
 BADGE_Y0 = 285
@@ -94,6 +96,7 @@ DEFAULT_PALETTE_CYCLE: Tuple[Tuple[PaletteQuad, PaletteQuad], ...] = (
 _SOLID_PILL_FG_LIGHT: PaletteRGBA = (255, 255, 255, 255)
 _SOLID_PILL_FG_DARK: PaletteRGBA = (18, 18, 22, 255)
 _BADGE_LABEL_RE = re.compile(r"[A-Z0-9 _-]+")
+_PALETTE_SLUG_RE = re.compile(r"[a-z0-9-]+")
 
 
 def load_model(path: Path) -> Dict[str, Any]:
@@ -179,6 +182,10 @@ class FontVisualSpec:
     disable_feature: str
     class_disable_features: Tuple[Tuple[int, str], ...]
     extra_features: Tuple[str, ...]
+    style_redact_chars: bool
+    redact_feature: str
+    hide_badges_feature: str
+    extra_palettes: Tuple[Tuple[str, PaletteRGBA, Tuple[PaletteQuad, ...]], ...]
 
     @property
     def cpal_entry_count(self) -> int:
@@ -189,6 +196,10 @@ class FontVisualSpec:
         tags = {tag for _, tag in self.class_disable_features} | set(self.extra_features) | {"calt"}
         if self.disable_feature:
             tags.add(self.disable_feature)
+        if self.redact_feature:
+            tags.add(self.redact_feature)
+        if self.hide_badges_feature:
+            tags.add(self.hide_badges_feature)
         return tuple(sorted(tags))
 
 
@@ -199,12 +210,17 @@ def visual_spec_from_model(model: Mapping[str, Any]) -> FontVisualSpec:
     ps_name = str(font_cfg.get("ps_name") or re.sub(r"[^A-Za-z0-9]", "", font_name))
     palette_prefix = str(font_cfg.get("palette_prefix", f"--{ps_name.lower()}"))
     embed_css = str(font_cfg.get("embed_css", f"embed-{ps_name.lower()}.css"))
-    style_underline_chars = bool(font_cfg.get("style_underline_chars", task == "ner"))
+    style_underline_chars = bool(font_cfg.get("style_underline_chars", task in ("ner", "redact")))
+    style_redact_chars = bool(font_cfg.get("style_redact_chars", task == "redact"))
     if "disable_feature" not in font_cfg:
         disable_feature = "NDIS"
     else:
         raw_dis = font_cfg["disable_feature"]
         disable_feature = "" if raw_dis is None else str(raw_dis)
+    raw_redact_feat = font_cfg.get("redact_feature")
+    redact_feature = "" if raw_redact_feat is None else str(raw_redact_feat)
+    raw_hide_badges_feat = font_cfg.get("hide_badges_feature")
+    hide_badges_feature = "" if raw_hide_badges_feat is None else str(raw_hide_badges_feat)
     extra_features = tuple(str(t) for t in font_cfg.get("extra_features", ()))
 
     raw_classes = font_cfg.get("classes")
@@ -260,6 +276,24 @@ def visual_spec_from_model(model: Mapping[str, Any]) -> FontVisualSpec:
         if cls_dis:
             class_disable_features.append((idx, cls_dis))
 
+    extra_palettes: List[Tuple[str, PaletteRGBA, Tuple[PaletteQuad, ...]]] = []
+    seen_pal_slugs: set[str] = {"light", "dark"}
+    for pentry in font_cfg.get("extra_palettes", ()):
+        slug = str(pentry["name"])
+        if not _PALETTE_SLUG_RE.fullmatch(slug):
+            raise ValueError(f"Invalid palette name {slug!r}; expected [a-z0-9-]+")
+        if slug in seen_pal_slugs:
+            raise ValueError(f"Duplicate or reserved palette name {slug!r}")
+        seen_pal_slugs.add(slug)
+        raw_quads = pentry["palettes"]
+        if len(raw_quads) != len(families):
+            raise ValueError(
+                f"Palette {slug!r} has {len(raw_quads)} family quads, expected {len(families)}"
+            )
+        family_quads = tuple(_coerce_palette(q) for q in raw_quads)
+        body_ink = _coerce_rgba(pentry["body_ink"]) if pentry.get("body_ink") is not None else BODY_INK_LIGHT
+        extra_palettes.append((slug, body_ink, family_quads))
+
     return FontVisualSpec(
         task=task,
         font_name=font_name,
@@ -272,6 +306,10 @@ def visual_spec_from_model(model: Mapping[str, Any]) -> FontVisualSpec:
         disable_feature=disable_feature,
         class_disable_features=tuple(class_disable_features),
         extra_features=extra_features,
+        style_redact_chars=style_redact_chars,
+        redact_feature=redact_feature,
+        hide_badges_feature=hide_badges_feature,
+        extra_palettes=tuple(extra_palettes),
     )
 
 

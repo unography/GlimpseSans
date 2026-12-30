@@ -107,6 +107,9 @@ class OTLBuilder:
             self.gdef.MarkGlyphSetsDef = msd
         self.gdef.Version = 0x00010002
         self._mark_set_cache: Dict[Tuple[str, ...], int] = {}
+        for idx, cov in enumerate(self.gdef.MarkGlyphSetsDef.Coverage):
+            key = tuple(self._sort_unique(cov.glyphs))
+            self._mark_set_cache.setdefault(key, idx)
 
     def _sort_unique(self, glyphs: Iterable[str]) -> List[str]:
         unique = {g for g in glyphs if g in self.glyph_map}

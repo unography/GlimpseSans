@@ -30,10 +30,14 @@ from glimpsesans.spec import (
     DESCENT,
     FONT_VERSION,
     HORIZ_BLEED,
+    REDACT_Y0,
+    REDACT_Y1,
     UNDERLINE_Y0,
     UNDERLINE_Y1,
     FamilySpec,
     FontContext,
+    PaletteQuad,
+    PaletteRGBA,
 )
 
 Point = Tuple[float, float]
@@ -797,6 +801,7 @@ def _rgba_tuple(rgba: Sequence[int]) -> Tuple[float, float, float, float]:
 def _build_palettes(
     families: Sequence[FamilySpec],
     total_entries: int,
+    extra_palettes: Sequence[Tuple[str, PaletteRGBA, Tuple[PaletteQuad, ...]]] = (),
 ) -> Tuple[List[List[Tuple[float, float, float, float]]], List[ColorPaletteType]]:
     pad = (0.0, 0.0, 0.0, 0.0)
     light_pal: List[Tuple[float, float, float, float]] = [pad] * total_entries
@@ -821,10 +826,24 @@ def _build_palettes(
 
     if len(used) != total_entries:
         raise RuntimeError(f"Expected {total_entries} CPAL entries, assigned {len(used)}")
-    return (
-        [light_pal, dark_pal],
-        [ColorPaletteType.USABLE_WITH_LIGHT_BACKGROUND, ColorPaletteType.USABLE_WITH_DARK_BACKGROUND],
-    )
+
+    palettes: List[List[Tuple[float, float, float, float]]] = [light_pal, dark_pal]
+    palette_types: List[ColorPaletteType] = [
+        ColorPaletteType.USABLE_WITH_LIGHT_BACKGROUND,
+        ColorPaletteType.USABLE_WITH_DARK_BACKGROUND,
+    ]
+    both_bg = ColorPaletteType.USABLE_WITH_LIGHT_BACKGROUND | ColorPaletteType.USABLE_WITH_DARK_BACKGROUND
+    for slug, body_ink, family_quads in extra_palettes:
+        if len(family_quads) != len(families):
+            raise ValueError(f"Palette {slug!r} has {len(family_quads)} family quads, expected {len(families)}")
+        pal: List[Tuple[float, float, float, float]] = [pad] * total_entries
+        pal[BODY_INK_IDX] = _rgba_tuple(body_ink)
+        for fam, quad in zip(families, family_quads):
+            for slot_i, idx in enumerate((fam.ink_idx, fam.underline_idx, fam.pill_bg_idx, fam.pill_fg_idx)):
+                pal[idx] = _rgba_tuple(quad[slot_i])
+        palettes.append(pal)
+        palette_types.append(both_bg)
+    return palettes, palette_types
 
 
 def _init_gsub_table(font: TTFont) -> None:
@@ -986,9 +1005,15 @@ def _build_gdef(
     mark_glyphs: Iterable[str],
 ) -> None:
     prev_defs: Dict[str, int] = {}
-    if "GDEF" in font and font["GDEF"].table.GlyphClassDef is not None:
-        prev_defs = dict(font["GDEF"].table.GlyphClassDef.classDefs)
+    prev_covs: List[List[str]] = []
     order_set = set(order)
+    if "GDEF" in font:
+        prev_gdef = font["GDEF"].table
+        if prev_gdef.GlyphClassDef is not None:
+            prev_defs = dict(prev_gdef.GlyphClassDef.classDefs)
+        if prev_gdef.MarkGlyphSetsDef is not None and prev_gdef.MarkGlyphSetsDef.Coverage:
+            for cov in prev_gdef.MarkGlyphSetsDef.Coverage:
+                prev_covs.append([g for g in cov.glyphs if g in order_set])
     existing_marks = {g for g, cls in prev_defs.items() if cls == 3 and g in order_set}
     all_marks = existing_marks | set(mark_glyphs)
     new_defs: Dict[str, int] = {g: (3 if g in all_marks else 1) for g in order}
@@ -1005,7 +1030,11 @@ def _build_gdef(
     msd = ot.MarkGlyphSetsDef()
     msd.MarkSetTableFormat = 1
     msd.Coverage = []
-    msd.MarkSetCount = 0
+    for glyphs in prev_covs:
+        cov = ot.Coverage()
+        cov.glyphs = glyphs
+        msd.Coverage.append(cov)
+    msd.MarkSetCount = len(msd.Coverage)
     gdef.MarkGlyphSetsDef = msd
 
 
@@ -1084,6 +1113,38 @@ def build_font(ctx: FontContext, model: dict) -> TTFont:
                 layers[styled_name] = [(get_ul_bar(w), fam.underline_idx), (base_g, fam.ink_idx)]
                 put_glyph(styled_name, make_composite(base_g), w)
 
+    if vspec.style_redact_chars:
+        rdct_bgs: Dict[int, str] = {}
+
+        def get_rdct_bg(adv: int) -> str:
+            if adv not in rdct_bgs:
+                name = f"_rdct_w{adv}"
+                bar = _rect(-HORIZ_BLEED, REDACT_Y0, adv + HORIZ_BLEED, REDACT_Y1, clockwise=True)
+                put_glyph(name, _draw_contours([bar]), 0)
+                rdct_bgs[adv] = name
+            return rdct_bgs[adv]
+
+        for ch in CHARSET:
+            base_g = ctx.g(ch)
+            adv = hmtx.metrics[base_g][0]
+            bg_glyph = get_rdct_bg(adv)
+            for fam in vspec.families:
+                rdct_g = f"{base_g}.rdct_{fam.key}"
+                if rdct_g in seen:
+                    continue
+                layers[rdct_g] = [(bg_glyph, fam.underline_idx)]
+                put_glyph(rdct_g, make_composite(bg_glyph), adv)
+
+        for base_g in ctx.latin_ner_cmap.values():
+            adv = hmtx.metrics[base_g][0]
+            bg_glyph = get_rdct_bg(adv)
+            for fam in vspec.families:
+                rdct_g = f"{base_g}.rdct_{fam.key}"
+                if rdct_g in seen:
+                    continue
+                layers[rdct_g] = [(bg_glyph, fam.underline_idx)]
+                put_glyph(rdct_g, make_composite(bg_glyph), adv)
+
     alphabet = _build_badge_alphabet()
     pill_h = BADGE_Y1 - BADGE_Y0
     pill_bg_cache: Dict[int, str] = {}
@@ -1140,13 +1201,19 @@ def build_font(ctx: FontContext, model: dict) -> TTFont:
     os2.usWinDescent = abs(DESCENT)
 
     font["COLR"] = buildCOLR(layers, version=0, glyphMap=glyph_map)
-    palettes, palette_types = _build_palettes(vspec.families, vspec.cpal_entry_count)
+    palettes, palette_types = _build_palettes(
+        vspec.families,
+        vspec.cpal_entry_count,
+        extra_palettes=vspec.extra_palettes,
+    )
     font["CPAL"] = buildCPAL(palettes, paletteTypes=palette_types)
 
     _build_gdef(font, order, all_marks)
     _init_gsub_table(font)
-    if vspec.style_underline_chars:
-        preserve_kerning(font, family_suffixes)
+    rdct_suffixes = tuple(f".rdct_{fam.key}" for fam in vspec.families) if vspec.style_redact_chars else ()
+    kern_suffixes = (family_suffixes if vspec.style_underline_chars else ()) + rdct_suffixes
+    if kern_suffixes:
+        preserve_kerning(font, kern_suffixes)
 
     compiler.attach_tables(font, model, base_cmap=ctx.cmap)
 
