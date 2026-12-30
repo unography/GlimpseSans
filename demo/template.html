@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#faf9f6" />
+  <title>Glimpse Sans</title>
+  <style>
+    __FONT_FACES_CSS__
+
+    :root {
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --hairline: rgba(24, 24, 27, 0.09);
+      --text: #18181b;
+      --muted: #71717a;
+      --pill-hover: rgba(24, 24, 27, 0.05);
+      --track: rgba(24, 24, 27, 0.055);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.06);
+      --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.07), 0 0 0 0.5px rgba(24, 24, 27, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: clamp(44px, 9vh, 88px) 20px 64px;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .title-group p {
+      margin: 6px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .switcher {
+      position: relative;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--track);
+      flex-shrink: 0;
+    }
+
+    .switcher[hidden] {
+      display: none;
+    }
+
+    .switcher-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 3px;
+      width: calc((100% - 6px) / var(--count, 2));
+      border-radius: 7.5px;
+      background: var(--surface);
+      box-shadow: var(--thumb-shadow);
+      transform: translateX(calc(var(--idx, 0) * 100%));
+      transition: transform 200ms var(--ease-out);
+      pointer-events: none;
+    }
+
+    .switcher-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: 0;
+      border-radius: 7.5px;
+      padding: 7px 14px;
+      font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      user-select: none;
+      text-align: center;
+      transition: color 150ms ease, transform 140ms var(--ease-out);
+    }
+
+    .switcher-btn:active {
+      transform: scale(0.97);
+    }
+
+    .switcher-btn:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+
+    .switcher-btn.active {
+      color: var(--text);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .switcher-btn:not(.active):hover {
+        color: var(--text);
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--hairline);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab {
+      appearance: none;
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      user-select: none;
+      flex-shrink: 0;
+      transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease;
+    }
+
+    .tab:active {
+      transform: scale(0.97);
+    }
+
+    .tab:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+
+    .tab.active {
+      background: var(--pill-hover);
+      color: var(--text);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .tab:not(.active):hover {
+        background: var(--pill-hover);
+        color: var(--text);
+      }
+    }
+
+    .editor {
+      min-height: 224px;
+      padding: 28px 26px 32px;
+      font-size: clamp(18px, 2.2vw, 20.5px);
+      line-height: 1.78;
+      letter-spacing: 0;
+      font-feature-settings: "calt" 1, "kern" 1;
+      outline: none;
+      white-space: pre-wrap;
+      caret-color: var(--text);
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .legend {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .meta {
+      font-variant-numeric: tabular-nums;
+      opacity: 0.85;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+      .switcher-btn:active, .tab:active {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title-group">
+        <h1>Glimpse Sans</h1>
+        <p id="subtitle"></p>
+      </div>
+      <div class="switcher" id="switcher" role="tablist" aria-label="Font model">
+        <span class="switcher-thumb" aria-hidden="true"></span>
+      </div>
+    </header>
+
+    <section class="card" aria-label="Live typography specimen">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Sample presets"></div>
+      <div id="editor" class="editor" contenteditable="plaintext-only" spellcheck="false" aria-label="Editable text"></div>
+      <div class="card-footer">
+        <div class="legend" id="legend" aria-label="Classes"></div>
+        <span class="meta" id="meta"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const MODELS = __MODELS_JSON__;
+
+    const SPECIMENS = {
+      GlimpseSans: {
+        shortLabel: "Entities",
+        subtitle: "Named entity recognition compiled into an OpenType font.",
+        presets: [
+          [
+            "News",
+            "Tim Cook unveiled MacBook Pro with Apple Inc. in Tokyo.\nEmmanuel Macron met Microsoft leaders in Paris."
+          ],
+          [
+            "Lowercase",
+            "tim cook visited tokyo with apple inc. and met barack obama.\nwill smith visited new york, while she ate an apple for lunch."
+          ],
+          [
+            "Diacritics",
+            "François Müller traveled from Zürich to Bihać.\nNovak Đoković met Erdoğan after visiting Łódź."
+          ],
+          [
+            "Neutral",
+            "The train arrived on time at the station.\nWe ordered two pizzas and walked five blocks home before dinner."
+          ]
+        ]
+      },
+      GlimpseSansEmotions: {
+        shortLabel: "Emotions",
+        subtitle: "Sentence emotion classification compiled into an OpenType font.",
+        presets: [
+          [
+            "Mixed",
+            "We shipped the release and I am so happy and grateful!\nI am so angry and annoyed that the deploy broke!\nI felt sad hearing our mentor is leaving.\nThe meeting starts at noon.\nWhoa, I am completely shocked this runs in a font!"
+          ],
+          [
+            "Replies",
+            "Congratulations on the launch, everyone is so excited!\nI am genuinely scared and terrified of missing this deadline.\nThat spoiled milk smells absolutely disgusting."
+          ],
+          [
+            "Negation",
+            "I am not happy about this delay.\nI was not angry after we talked it through.\nGlad we finally sorted it out!"
+          ],
+          [
+            "Neutral",
+            "The meeting moved from room three to the main hall.\nTwo shipping crates sat beside the loading dock until noon."
+          ]
+        ]
+      }
+    };
+
+    const subtitleEl = document.getElementById("subtitle");
+    const switcherEl = document.getElementById("switcher");
+    const tabsEl = document.getElementById("tabs");
+    const editorEl = document.getElementById("editor");
+    const legendEl = document.getElementById("legend");
+    const metaEl = document.getElementById("meta");
+
+    if (editorEl.contentEditable !== "plaintext-only") {
+      editorEl.contentEditable = "true";
+      editorEl.addEventListener("paste", (e) => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+        document.execCommand("insertText", false, text);
+      });
+    }
+
+    function modelConfig(m) {
+      return SPECIMENS[m.id] || {
+        shortLabel: m.fontFamily.replace(/^Glimpse Sans\s*/i, "") || m.fontFamily,
+        subtitle: `${m.fontFamily} compiled into an OpenType font.`,
+        presets: [["Sample", "Type a sentence here to test live OpenType classification."]]
+      };
+    }
+
+    const drafts = {};
+    const activePreset = {};
+    MODELS.forEach((m) => {
+      const cfg = modelConfig(m);
+      drafts[m.id] = cfg.presets[0][1];
+      activePreset[m.id] = 0;
+    });
+
+    let currentIdx = -1;
+
+    function updateMeta() {
+      const len = (editorEl.textContent || "").length;
+      metaEl.textContent = `${len} chars`;
+    }
+
+    function renderLegend(m) {
+      legendEl.textContent = "";
+      m.legend.forEach((item) => {
+        const span = document.createElement("span");
+        span.className = "legend-item";
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = item.color;
+        span.appendChild(dot);
+        span.appendChild(document.createTextNode(item.label));
+        legendEl.appendChild(span);
+      });
+    }
+
+    function renderPresets(m, cfg) {
+      tabsEl.textContent = "";
+      const chosen = activePreset[m.id];
+      cfg.presets.forEach(([label, text], idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.role = "tab";
+        btn.className = "tab" + (idx === chosen ? " active" : "");
+        btn.textContent = label;
+        btn.setAttribute("aria-selected", idx === chosen ? "true" : "false");
+        btn.addEventListener("click", () => {
+          activePreset[m.id] = idx;
+          drafts[m.id] = text;
+          tabsEl.querySelectorAll(".tab").forEach((el, i) => {
+            const on = i === idx;
+            el.classList.toggle("active", on);
+            el.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          editorEl.textContent = text;
+          updateMeta();
+        });
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    function selectModel(idx) {
+      if (MODELS[currentIdx]) {
+        drafts[MODELS[currentIdx].id] = editorEl.textContent || "";
+      }
+      currentIdx = idx;
+      const m = MODELS[idx];
+      const cfg = modelConfig(m);
+
+      switcherEl.style.setProperty("--idx", String(idx));
+      switcherEl.querySelectorAll(".switcher-btn").forEach((btn, i) => {
+        const on = i === idx;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+
+      subtitleEl.textContent = cfg.subtitle;
+      editorEl.style.fontFamily = `"${m.fontFamily}", sans-serif`;
+      editorEl.style.fontPalette = m.palette;
+      renderPresets(m, cfg);
+      renderLegend(m);
+      editorEl.textContent = drafts[m.id];
+      updateMeta();
+    }
+
+    switcherEl.style.setProperty("--count", String(MODELS.length));
+    switcherEl.hidden = MODELS.length <= 1;
+    MODELS.forEach((m, idx) => {
+      const cfg = modelConfig(m);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.role = "tab";
+      btn.className = "switcher-btn" + (idx === 0 ? " active" : "");
+      btn.textContent = cfg.shortLabel;
+      btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+      btn.addEventListener("click", () => selectModel(idx));
+      switcherEl.appendChild(btn);
+    });
+
+    editorEl.addEventListener("input", () => {
+      if (MODELS[currentIdx]) {
+        drafts[MODELS[currentIdx].id] = editorEl.textContent || "";
+      }
+      updateMeta();
+    });
+
+    const hashKey = (location.hash || "").replace(/^#/, "").toLowerCase();
+    const initialIdx = Math.max(
+      0,
+      MODELS.findIndex((m) => {
+        const cfg = modelConfig(m);
+        return m.id.toLowerCase() === hashKey || cfg.shortLabel.toLowerCase() === hashKey;
+      })
+    );
+    if (MODELS.length) selectModel(initialIdx);
+  </script>
+</body>
+</html>

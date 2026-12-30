@@ -1,0 +1,18 @@
+@font-face {
+  font-family: "Glimpse Sans Emotions";
+  src: url("./GlimpseSansEmotions.woff2") format("woff2"),
+       url("./GlimpseSansEmotions.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-palette-values --glimpse-emotions-light {
+  font-family: "Glimpse Sans Emotions";
+  base-palette: 0;
+}
+
+@font-palette-values --glimpse-emotions-dark {
+  font-family: "Glimpse Sans Emotions";
+  base-palette: 1;
+}
