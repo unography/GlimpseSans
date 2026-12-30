@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+uv.lock
+*.egg-info/
+build/
+.DS_Store
+training/data/
+dist/*.fea
