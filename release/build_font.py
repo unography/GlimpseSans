@@ -36,19 +36,31 @@ def _legend_entries(vspec: spec.FontVisualSpec) -> List[Dict[str, str]]:
 
 
 def _font_face_css(vspec: spec.FontVisualSpec, woff2_b64: str) -> str:
-    return (
-        f'@font-face {{\n'
-        f'      font-family: "{vspec.font_name}";\n'
-        f'      src: url("data:font/woff2;base64,{woff2_b64}") format("woff2");\n'
-        f'      font-weight: 400;\n'
-        f'      font-style: normal;\n'
-        f'      font-display: block;\n'
-        f'    }}\n\n'
-        f'    @font-palette-values {vspec.palette_prefix}-light {{\n'
-        f'      font-family: "{vspec.font_name}";\n'
-        f'      base-palette: 0;\n'
-        f'    }}'
-    )
+    blocks = [
+        (
+            f'@font-face {{\n'
+            f'      font-family: "{vspec.font_name}";\n'
+            f'      src: url("data:font/woff2;base64,{woff2_b64}") format("woff2");\n'
+            f'      font-weight: 400;\n'
+            f'      font-style: normal;\n'
+            f'      font-display: block;\n'
+            f'    }}'
+        ),
+        (
+            f'@font-palette-values {vspec.palette_prefix}-light {{\n'
+            f'      font-family: "{vspec.font_name}";\n'
+            f'      base-palette: 0;\n'
+            f'    }}'
+        ),
+    ]
+    for idx, (slug, _, _) in enumerate(vspec.extra_palettes):
+        blocks.append(
+            f'@font-palette-values {vspec.palette_prefix}-{slug} {{\n'
+            f'      font-family: "{vspec.font_name}";\n'
+            f'      base-palette: {2 + idx};\n'
+            f'    }}'
+        )
+    return "\n\n    ".join(blocks)
 
 
 def render_unified_demo(
@@ -86,6 +98,13 @@ def render_unified_demo(
                 "fontFamily": vspec.font_name,
                 "palette": f"{vspec.palette_prefix}-light",
                 "legend": _legend_entries(vspec),
+                "redactFeature": vspec.redact_feature,
+                "hideBadgesFeature": vspec.hide_badges_feature,
+                "redactPalette": (
+                    f"{vspec.palette_prefix}-{vspec.extra_palettes[0][0]}"
+                    if vspec.extra_palettes
+                    else ""
+                ),
             }
         )
 

@@ -1,0 +1,23 @@
+@font-face {
+  font-family: "Glimpse Sans Redact";
+  src: url("./GlimpseSansRedact.woff2") format("woff2"),
+       url("./GlimpseSansRedact.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-palette-values --glimpseredact-light {
+  font-family: "Glimpse Sans Redact";
+  base-palette: 0;
+}
+
+@font-palette-values --glimpseredact-dark {
+  font-family: "Glimpse Sans Redact";
+  base-palette: 1;
+}
+
+@font-palette-values --glimpseredact-classified {
+  font-family: "Glimpse Sans Redact";
+  base-palette: 2;
+}

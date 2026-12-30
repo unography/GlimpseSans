@@ -111,6 +111,7 @@
       background: transparent;
       cursor: pointer;
       user-select: none;
+      white-space: nowrap;
       text-align: center;
       transition: color 150ms ease, transform 140ms var(--ease-out);
     }
@@ -156,6 +157,13 @@
       display: none;
     }
 
+    .tab-list {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
     .tab {
       appearance: none;
       border: 0;
@@ -166,6 +174,7 @@
       background: transparent;
       cursor: pointer;
       user-select: none;
+      white-space: nowrap;
       flex-shrink: 0;
       transition: transform 140ms var(--ease-out), background-color 140ms ease, color 140ms ease;
     }
@@ -188,6 +197,43 @@
       .tab:not(.active):hover {
         background: var(--pill-hover);
         color: var(--text);
+      }
+    }
+
+    .redact-toggle {
+      appearance: none;
+      margin-left: auto;
+      border: 1px solid var(--hairline);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font: 500 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      color: var(--text);
+      background: var(--surface);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 140ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .redact-toggle:active {
+      transform: scale(0.97);
+    }
+
+    .redact-toggle:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+
+    .redact-toggle.active {
+      background: #1c1b18;
+      border-color: #1c1b18;
+      color: #faf9f7;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .redact-toggle:not(.active):hover {
+        background: var(--pill-hover);
       }
     }
 
@@ -246,7 +292,7 @@
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
       }
-      .switcher-btn:active, .tab:active {
+      .switcher-btn:active, .tab:active, .redact-toggle:active {
         transform: none;
       }
     }
@@ -265,7 +311,10 @@
     </header>
 
     <section class="card" aria-label="Live typography specimen">
-      <div class="tabs" id="tabs" role="tablist" aria-label="Sample presets"></div>
+      <div class="tabs" id="tabsBar">
+        <div class="tab-list" id="tabs" role="tablist" aria-label="Sample presets"></div>
+        <button type="button" class="redact-toggle" id="redactToggle" aria-pressed="false" hidden>Redact</button>
+      </div>
       <div id="editor" class="editor" contenteditable="plaintext-only" spellcheck="false" aria-label="Editable text"></div>
       <div class="card-footer">
         <div class="legend" id="legend" aria-label="Classes"></div>
@@ -300,6 +349,28 @@
           ]
         ]
       },
+      GlimpseSansRedact: {
+        shortLabel: "Redact",
+        subtitle: "Contextual PII, PHI, and secret redaction compiled into an OpenType font.",
+        presets: [
+          [
+            "Mixed",
+            "Reach Elena Rostova at elena.rostova@acme.example.\nCall (415) 555-0194; SSN 123-45-6789 is on file.\nMedical record MRN-9948271 for Priya Nair.\nCard 4532 0150 1283 0366, bank routing 021000021.\nDB password Tr0ub4dor&3 expires tomorrow."
+          ],
+          [
+            "Secrets & IDs",
+            "Applicant Marcus Vance holds SSN 123-45-6789.\nVehicle plate 7XYZ921 belongs to Devon Brooks.\nShip to 742 Evergreen Ave from IP 192.168.14.22.\nToken eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.abc123."
+          ],
+          [
+            "Contrast",
+            "Patient DOB 1988-04-21. Shipped on 2025-08-15.\nRouting number 021000021. 87352916 bytes, port 33578.\nDB password Tr0ub4dor&3. FastAPI on MacBookPro.\nDevon Brooks met SwiftFlow Logistics and Chase Bank."
+          ],
+          [
+            "Clean",
+            "The conference starts on 2024-11-03 in Berlin.\nAcme Systems Corp deployed FastAPI and PostgreSQL.\nBright lanterns lined the stone bridge at dusk."
+          ]
+        ]
+      },
       GlimpseSansEmotions: {
         shortLabel: "Emotions",
         subtitle: "Sentence emotion classification compiled into an OpenType font.",
@@ -327,6 +398,7 @@
     const subtitleEl = document.getElementById("subtitle");
     const switcherEl = document.getElementById("switcher");
     const tabsEl = document.getElementById("tabs");
+    const redactToggleEl = document.getElementById("redactToggle");
     const editorEl = document.getElementById("editor");
     const legendEl = document.getElementById("legend");
     const metaEl = document.getElementById("meta");
@@ -350,10 +422,12 @@
 
     const drafts = {};
     const activePreset = {};
+    const redactActive = {};
     MODELS.forEach((m) => {
       const cfg = modelConfig(m);
       drafts[m.id] = cfg.presets[0][1];
       activePreset[m.id] = 0;
+      redactActive[m.id] = false;
     });
 
     let currentIdx = -1;
@@ -375,6 +449,32 @@
         span.appendChild(document.createTextNode(item.label));
         legendEl.appendChild(span);
       });
+    }
+
+    function applyModelFeatures(m) {
+      if (m.redactFeature && redactActive[m.id]) {
+        const featStr = m.hideBadgesFeature
+          ? `"calt" 1, "kern" 1, "${m.redactFeature}" 1, "${m.hideBadgesFeature}" 1`
+          : `"calt" 1, "kern" 1, "${m.redactFeature}" 1`;
+        editorEl.style.fontFeatureSettings = featStr;
+        editorEl.style.fontPalette = m.redactPalette || m.palette;
+      } else {
+        editorEl.style.fontFeatureSettings = "";
+        editorEl.style.fontPalette = m.palette;
+      }
+    }
+
+    function syncRedactToggle(m) {
+      if (m.redactFeature) {
+        const isOn = Boolean(redactActive[m.id]);
+        redactToggleEl.hidden = false;
+        redactToggleEl.classList.toggle("active", isOn);
+        redactToggleEl.setAttribute("aria-pressed", isOn ? "true" : "false");
+      } else {
+        redactToggleEl.hidden = true;
+        redactToggleEl.classList.remove("active");
+        redactToggleEl.setAttribute("aria-pressed", "false");
+      }
     }
 
     function renderPresets(m, cfg) {
@@ -400,7 +500,16 @@
         });
         tabsEl.appendChild(btn);
       });
+      syncRedactToggle(m);
     }
+
+    redactToggleEl.addEventListener("click", () => {
+      const m = MODELS[currentIdx];
+      if (!m || !m.redactFeature) return;
+      redactActive[m.id] = !redactActive[m.id];
+      syncRedactToggle(m);
+      applyModelFeatures(m);
+    });
 
     function selectModel(idx) {
       if (MODELS[currentIdx]) {
@@ -419,7 +528,7 @@
 
       subtitleEl.textContent = cfg.subtitle;
       editorEl.style.fontFamily = `"${m.fontFamily}", sans-serif`;
-      editorEl.style.fontPalette = m.palette;
+      applyModelFeatures(m);
       renderPresets(m, cfg);
       renderLegend(m);
       editorEl.textContent = drafts[m.id];

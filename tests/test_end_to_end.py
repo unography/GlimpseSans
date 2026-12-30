@@ -26,6 +26,7 @@ DIST_DIR = REPO_ROOT / "dist"
 DEMO_DIR = REPO_ROOT / "demo"
 TTF_PATH = DIST_DIR / "GlimpseSans.ttf"
 EMOTIONS_TTF_PATH = DIST_DIR / "GlimpseSansEmotions.ttf"
+REDACT_TTF_PATH = DIST_DIR / "GlimpseSansRedact.ttf"
 CHECKSUMS_PATH = DIST_DIR / "SHA256SUMS.txt"
 
 NER_BADGES = {"badge_PER", "badge_ORG", "badge_LOC", "badge_PROD"}
@@ -38,6 +39,23 @@ EMOTION_BADGES = {
     "badge_FEAR",
     "badge_DISGUST",
 }
+REDACT_BADGES = {
+    "badge_PERSON",
+    "badge_CONTACT",
+    "badge_GOV_ID",
+    "badge_FIN_PAY",
+    "badge_MEDICAL",
+    "badge_SECRET",
+}
+REDACT_UNDERLINE_SUFFIXES = (".per", ".cnt", ".gov", ".fin", ".med", ".sec")
+REDACT_BLOCK_SUFFIXES = (
+    ".rdct_per",
+    ".rdct_cnt",
+    ".rdct_gov",
+    ".rdct_fin",
+    ".rdct_med",
+    ".rdct_sec",
+)
 DEMO_PLACEHOLDERS = (
     "__FONT_FACES_CSS__",
     "__MODELS_JSON__",
@@ -55,6 +73,13 @@ def compiled_font() -> TTFont:
 @pytest.fixture(scope="module")
 def emotions_compiled_font() -> TTFont:
     font = TTFont(str(EMOTIONS_TTF_PATH))
+    yield font
+    font.close()
+
+
+@pytest.fixture(scope="module")
+def redact_compiled_font() -> TTFont:
+    font = TTFont(str(REDACT_TTF_PATH))
     yield font
     font.close()
 
@@ -80,6 +105,16 @@ def emotions_gdef_mark_glyphs(emotions_compiled_font: TTFont) -> Set[str]:
 
 
 @pytest.fixture(scope="module")
+def redact_gdef_mark_glyphs(redact_compiled_font: TTFont) -> Set[str]:
+    gdef = redact_compiled_font["GDEF"].table
+    return {
+        glyph_name
+        for glyph_name, glyph_class in gdef.GlyphClassDef.classDefs.items()
+        if glyph_class == 3
+    }
+
+
+@pytest.fixture(scope="module")
 def hb_font() -> hb.Font:
     blob = hb.Blob.from_file_path(str(TTF_PATH))
     face = hb.Face(blob)
@@ -89,6 +124,13 @@ def hb_font() -> hb.Font:
 @pytest.fixture(scope="module")
 def emotions_hb_font() -> hb.Font:
     blob = hb.Blob.from_file_path(str(EMOTIONS_TTF_PATH))
+    face = hb.Face(blob)
+    return hb.Font(face)
+
+
+@pytest.fixture(scope="module")
+def redact_hb_font() -> hb.Font:
+    blob = hb.Blob.from_file_path(str(REDACT_TTF_PATH))
     face = hb.Face(blob)
     return hb.Font(face)
 
@@ -555,3 +597,172 @@ def test_custom_badge_glyph_sanitization_and_duplicate_rejection() -> None:
         }
         with pytest.raises(ValueError):
             spec.visual_spec_from_model(invalid_model)
+
+
+def test_redact_six_classes_and_context_disambiguation(
+    redact_hb_font: hb.Font,
+    redact_gdef_mark_glyphs: Set[str],
+) -> None:
+    positive_cases = [
+        (
+            "Please reach Elena Rostova at elena.rostova@acme.example or (415) 555-0194.",
+            ["badge_PERSON", "badge_CONTACT", "badge_CONTACT"],
+        ),
+        (
+            "Applicant Marcus Vance (SSN 123-45-6789) registered vehicle plate 7XYZ921.",
+            ["badge_PERSON", "badge_GOV_ID", "badge_GOV_ID"],
+        ),
+        (
+            "Charge card 4532 0150 1283 0366 or route to bank routing 021000021.",
+            ["badge_FIN_PAY", "badge_FIN_PAY"],
+        ),
+        (
+            "Patient Priya Nair, DOB 1988-04-21, has medical record MRN-9948271.",
+            ["badge_PERSON", "badge_MEDICAL", "badge_MEDICAL"],
+        ),
+        (
+            "Rotate DB password Tr0ub4dor&3 and token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.abc123.",
+            ["badge_SECRET", "badge_SECRET"],
+        ),
+        (
+            "Ship the replacement router to 742 Evergreen Terrace from IP 192.168.14.22.",
+            ["badge_CONTACT", "badge_CONTACT"],
+        ),
+    ]
+    for sentence, expected_badges in positive_cases:
+        glyphs, _ = shape_glyphs(redact_hb_font, sentence)
+        assert_no_leaked_marks(glyphs, redact_gdef_mark_glyphs, sentence)
+        found = extract_badges(glyphs)
+        assert found == expected_badges, (
+            f"Redact mismatch on {sentence!r}: expected {expected_badges}, got {found}"
+        )
+        assert_ot_matches_coretext(sentence, font_path=REDACT_TTF_PATH)
+
+    negative_cases = [
+        "The release shipped on 2025-08-15 with 87352916 bytes transferred over port 33578.",
+        "The conference starts on 2024-11-03 in Berlin.",
+        "Acme Systems Corp deployed FastAPI and PostgreSQL; see https://dhl.com/tracking?trackingId=12345.",
+        "Bright lanterns lined the stone bridge during the autumn harvest market.",
+        "May I march past Chase Bank after dropping three wooden crates near the harbor?",
+    ]
+    for sentence in negative_cases:
+        glyphs, _ = shape_glyphs(redact_hb_font, sentence)
+        assert_no_leaked_marks(glyphs, redact_gdef_mark_glyphs, sentence)
+        assert extract_badges(glyphs) == [], (
+            f"Unexpected redact badges on {sentence!r}: {extract_badges(glyphs)}"
+        )
+        underlined = [g for g in glyphs if g.endswith(REDACT_UNDERLINE_SUFFIXES)]
+        assert not underlined, (
+            f"Unexpected redact underlines on {sentence!r}: {underlined[:8]}"
+        )
+        assert_ot_matches_coretext(sentence, font_path=REDACT_TTF_PATH)
+
+
+def test_redact_zero_reflow_and_feature_toggles(
+    redact_hb_font: hb.Font,
+    redact_gdef_mark_glyphs: Set[str],
+) -> None:
+    sample = (
+        "Elena Rostova (SSN 123-45-6789), DOB 1988-04-21, "
+        "paid with card 4532 0150 1283 0366, "
+        "email elena.rostova@acme.example, password Tr0ub4dor&3."
+    )
+    default_glyphs, _ = shape_glyphs(redact_hb_font, sample)
+    assert_no_leaked_marks(default_glyphs, redact_gdef_mark_glyphs, sample)
+    default_badges = extract_badges(default_glyphs)
+    assert set(default_badges) == REDACT_BADGES
+    assert_ot_matches_coretext(sample, font_path=REDACT_TTF_PATH)
+
+    rdct_glyphs, _ = shape_glyphs(redact_hb_font, sample, features={"RDCT": True})
+    assert_no_leaked_marks(rdct_glyphs, redact_gdef_mark_glyphs, "RDCT=1")
+    count_rdct = sum(1 for g in rdct_glyphs if g.endswith(REDACT_BLOCK_SUFFIXES))
+    count_ul = sum(1 for g in rdct_glyphs if g.endswith(REDACT_UNDERLINE_SUFFIXES))
+    assert count_rdct > 0
+    assert count_ul == 0
+    assert set(extract_badges(rdct_glyphs)) == REDACT_BADGES
+    assert_ot_matches_coretext(sample, "+RDCT", font_path=REDACT_TTF_PATH)
+
+    rdct_nbdg_glyphs, adv_rdct = shape_glyphs(
+        redact_hb_font, sample, features={"RDCT": True, "NBDG": True}
+    )
+    assert_no_leaked_marks(rdct_nbdg_glyphs, redact_gdef_mark_glyphs, "RDCT=1,NBDG=1")
+    assert sum(1 for g in rdct_nbdg_glyphs if g.endswith(REDACT_BLOCK_SUFFIXES)) > 0
+    assert extract_badges(rdct_nbdg_glyphs) == []
+    assert_ot_matches_coretext(sample, "+RDCT,+NBDG", font_path=REDACT_TTF_PATH)
+
+    plain_glyphs, adv_plain = shape_glyphs(
+        redact_hb_font, sample, features={"NPII": True}
+    )
+    assert_no_leaked_marks(plain_glyphs, redact_gdef_mark_glyphs, "NPII=1")
+    assert extract_badges(plain_glyphs) == []
+    assert not any(
+        g.endswith(REDACT_UNDERLINE_SUFFIXES) or g.endswith(REDACT_BLOCK_SUFFIXES)
+        for g in plain_glyphs
+    )
+    assert_ot_matches_coretext(sample, "+NPII", font_path=REDACT_TTF_PATH)
+
+    assert len(adv_rdct) == len(adv_plain)
+    assert adv_rdct == adv_plain
+
+    for toggle, suppressed in (
+        ("NPER", "badge_PERSON"),
+        ("NCNT", "badge_CONTACT"),
+        ("NGOV", "badge_GOV_ID"),
+        ("NFIN", "badge_FIN_PAY"),
+        ("NMED", "badge_MEDICAL"),
+        ("NSEC", "badge_SECRET"),
+    ):
+        toggled_glyphs, _ = shape_glyphs(
+            redact_hb_font, sample, features={toggle: True}
+        )
+        assert_no_leaked_marks(toggled_glyphs, redact_gdef_mark_glyphs, f"{toggle}=1")
+        found = set(extract_badges(toggled_glyphs))
+        assert suppressed not in found
+        assert (REDACT_BADGES - {suppressed}).issubset(found)
+        assert_ot_matches_coretext(sample, f"+{toggle}", font_path=REDACT_TTF_PATH)
+
+    hrec_glyphs, _ = shape_glyphs(redact_hb_font, sample, features={"HREC": True})
+    assert_no_leaked_marks(hrec_glyphs, redact_gdef_mark_glyphs, "HREC=1")
+    assert len(extract_badges(hrec_glyphs)) >= len(default_badges)
+    assert_ot_matches_coretext(sample, "+HREC", font_path=REDACT_TTF_PATH)
+
+
+def test_redact_boundary_and_long_token_regressions(
+    redact_hb_font: hb.Font,
+    redact_gdef_mark_glyphs: Set[str],
+) -> None:
+    boundary_text = "Wait...Elena Rostova arrived."
+    boundary_glyphs, _ = shape_glyphs(redact_hb_font, boundary_text)
+    assert_no_leaked_marks(boundary_glyphs, redact_gdef_mark_glyphs, boundary_text)
+    assert extract_badges(boundary_glyphs) == ["badge_PERSON"]
+    assert "period" in boundary_glyphs
+    assert not any(
+        g.startswith("period") and g.endswith(REDACT_UNDERLINE_SUFFIXES)
+        for g in boundary_glyphs
+    )
+    sep_idx = boundary_glyphs.index("period")
+    assert not any(
+        g.endswith(REDACT_UNDERLINE_SUFFIXES) for g in boundary_glyphs[:sep_idx]
+    )
+    assert_ot_matches_coretext(boundary_text, font_path=REDACT_TTF_PATH)
+
+    leading_text = "123-45-6789 is my SSN."
+    leading_glyphs, _ = shape_glyphs(redact_hb_font, leading_text)
+    assert_no_leaked_marks(leading_glyphs, redact_gdef_mark_glyphs, leading_text)
+    assert extract_badges(leading_glyphs) == ["badge_GOV_ID"]
+    assert leading_glyphs[0].endswith(".gov")
+    assert_ot_matches_coretext(leading_text, font_path=REDACT_TTF_PATH)
+
+    middle_text = "Contact Justin B. Wallace at elena.rostova@acme.example."
+    middle_glyphs, _ = shape_glyphs(redact_hb_font, middle_text)
+    assert_no_leaked_marks(middle_glyphs, redact_gdef_mark_glyphs, middle_text)
+    assert extract_badges(middle_glyphs) == ["badge_PERSON", "badge_CONTACT"]
+    assert_ot_matches_coretext(middle_text, font_path=REDACT_TTF_PATH)
+
+    long_text = (
+        "Token a8f8a8f8f3d2a1e2b4c5d6e7f8a9b0c1d2e3f4a5 "
+        "and IPv6 2001:db8:85a3:0000:0000:8a2e:370:1."
+    )
+    long_glyphs, _ = shape_glyphs(redact_hb_font, long_text)
+    assert_no_leaked_marks(long_glyphs, redact_gdef_mark_glyphs, long_text)
+    assert_ot_matches_coretext(long_text, font_path=REDACT_TTF_PATH)

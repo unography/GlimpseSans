@@ -50,6 +50,7 @@ def verify_font_invariants(
 
     expected_features = list(vspec.expected_features)
     expected_cpal = vspec.cpal_entry_count
+    expected_palettes = 2 + len(vspec.extra_palettes)
     expected_version = spec.FONT_VERSION
 
     font = TTFont(str(ttf_path))
@@ -84,6 +85,10 @@ def verify_font_invariants(
             if woff2_font["CPAL"].numPaletteEntries != expected_cpal:
                 errors.append(
                     f"Expected {expected_cpal} WOFF2 CPAL entries, got {woff2_font['CPAL'].numPaletteEntries}"
+                )
+            if len(woff2_font["CPAL"].palettes) != expected_palettes:
+                errors.append(
+                    f"Expected {expected_palettes} WOFF2 CPAL palettes, got {len(woff2_font['CPAL'].palettes)}"
                 )
         else:
             errors.append("Missing CPAL table in WOFF2")
@@ -191,6 +196,28 @@ def verify_font_invariants(
             entries = font["CPAL"].numPaletteEntries
             if entries != expected_cpal:
                 errors.append(f"Expected {expected_cpal} CPAL entries, got {entries}")
+            pal_count = len(font["CPAL"].palettes)
+            if pal_count != expected_palettes:
+                errors.append(f"Expected {expected_palettes} CPAL palettes, got {pal_count}")
+
+        if vspec.style_redact_chars:
+            hmtx_metrics = font["hmtx"].metrics
+            rdct_suffixes = tuple(f".rdct_{fam.key}" for fam in vspec.families)
+            rdct_count = 0
+            for gname in ttf_order:
+                for sfx in rdct_suffixes:
+                    if gname.endswith(sfx):
+                        rdct_count += 1
+                        base_g = gname[: -len(sfx)]
+                        if base_g not in hmtx_metrics:
+                            errors.append(f"Redaction glyph {gname!r} missing base glyph {base_g!r} in hmtx")
+                        elif hmtx_metrics[gname][0] != hmtx_metrics[base_g][0]:
+                            errors.append(
+                                f"Zero-reflow violation for {gname!r}: adv={hmtx_metrics[gname][0]} != base {base_g!r} adv={hmtx_metrics[base_g][0]}"
+                            )
+                        break
+            if rdct_count == 0:
+                errors.append("style_redact_chars is True but no .rdct_* glyphs were found")
     except Exception as exc:
         errors.append(f"Failed reading font artifact: {exc}")
     finally:
@@ -202,7 +229,7 @@ def verify_font_invariants(
 
 
 def build_embed_css(vspec: Any) -> str:
-    return (
+    blocks = [
         "@font-face {\n"
         f'  font-family: "{vspec.font_name}";\n'
         f'  src: url("./{vspec.ps_name}.woff2") format("woff2"),\n'
@@ -210,16 +237,24 @@ def build_embed_css(vspec: Any) -> str:
         "  font-weight: 400;\n"
         "  font-style: normal;\n"
         "  font-display: swap;\n"
-        "}\n\n"
+        "}",
         f"@font-palette-values {vspec.palette_prefix}-light {{\n"
         f'  font-family: "{vspec.font_name}";\n'
         "  base-palette: 0;\n"
-        "}\n\n"
+        "}",
         f"@font-palette-values {vspec.palette_prefix}-dark {{\n"
         f'  font-family: "{vspec.font_name}";\n'
         "  base-palette: 1;\n"
-        "}\n"
-    )
+        "}",
+    ]
+    for idx, (slug, _, _) in enumerate(vspec.extra_palettes):
+        blocks.append(
+            f"@font-palette-values {vspec.palette_prefix}-{slug} {{\n"
+            f'  font-family: "{vspec.font_name}";\n'
+            f"  base-palette: {2 + idx};\n"
+            "}"
+        )
+    return "\n\n".join(blocks) + "\n"
 
 
 def package_release(
