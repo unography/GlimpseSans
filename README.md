@@ -4,6 +4,8 @@
 
 **Glimpse Sans** compiles distilled [`GLiNER2.5`](https://huggingface.co/fastino/gliner2.5-base-v1) models directly into OpenType fonts (`GSUB`, `COLRv0`, `CPAL`)—annotating plain text inside any browser, `<textarea>`, or editor with zero JavaScript.
 
+Live demo: [unography.github.io/GlimpseSans](https://unography.github.io/GlimpseSans/).
+
 - **Named Entity Recognition** (`GlimpseSans.woff2`, `1.18 MB`): tags `PER`, `ORG`, `LOC`, and `PROD` spans inline across cased text, all-lowercase text, smart quotes, and 179 accented Latin characters.
 - **Sentence Emotion Classification** (`GlimpseSansEmotions.woff2`, `52 KB`): tags `JOY`, `ANGER`, `SAD`, `SURPRISE`, `FEAR`, and `DISGUST` at sentence end (`.`, `!`, `?`), staying silent on neutral sentences.
 - **Data-driven compiler**: reads labels, colors, and feature toggles from each model file, compiling custom tasks without editing compiler code.
